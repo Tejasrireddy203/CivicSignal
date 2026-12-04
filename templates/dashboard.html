@@ -1,0 +1,59 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard | CivicSignal</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+
+    <div class="auth-container">
+        <h1>Welcome, {{ current_user.username }}!</h1>
+        <p>Your CivicSignal citizen dashboard</p>
+
+        {% with messages = get_flashed_messages() %}
+            {% for message in messages %}
+                <p class="message">{{ message }}</p>
+            {% endfor %}
+        {% endwith %}
+
+        <a href="{{ url_for('report') }}" class="button">
+            + Report a Civic Issue
+        </a>
+
+        <h2>My Complaints</h2>
+
+        {% if complaints %}
+
+            {% for complaint in complaints %}
+                <div class="complaint-card">
+                    <h3>{{ complaint.title }}</h3>
+
+                    <p><strong>Category:</strong> {{ complaint.category }}</p>
+                    <p><strong>Location:</strong> {{ complaint.location }}</p>
+                    <p><strong>Status:</strong> {{ complaint.status }}</p>
+                    <p><strong>Priority Score:</strong> {{ complaint.priority_score }}</p>
+
+                    {% if complaint.priority_score >= 60 %}
+                    <p><strong>Priority:</strong> High</p>
+                    {% elif complaint.priority_score >= 35 %}
+                    <p><strong>Priority:</strong> Medium</p>
+                    {% else %}
+                    <p><strong>Priority:</strong> Low</p>
+                    {% endif %}
+                    <p><strong>Submitted:</strong> {{ complaint.created_at.strftime('%d-%m-%Y') }}</p>
+                </div>
+            {% endfor %}
+
+        {% else %}
+            <p>You haven't submitted any complaints yet.</p>
+        {% endif %}
+
+        <p><a href="{{ url_for('logout') }}">Logout</a></p>
+
+    </div>
+
+</body>
+</html>

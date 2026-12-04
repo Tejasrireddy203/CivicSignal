@@ -1,0 +1,49 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Report an Issue | CivicSignal</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+
+    <div class="auth-container">
+        <h1>Report a Civic Issue</h1>
+        <p>Tell us about a problem in your neighbourhood.</p>
+
+        {% with messages = get_flashed_messages() %}
+            {% for message in messages %}
+                <p class="message">{{ message }}</p>
+            {% endfor %}
+        {% endwith %}
+
+        <form method="POST">
+
+            <label>Complaint Title</label>
+            <input type="text" name="title"
+                   placeholder="Example: Large pothole on main road"
+                   required>
+
+            <p>Our system will automatically identify your complaint category.</p>
+
+            <label>Description</label>
+            <textarea name="description"
+                      placeholder="Describe the problem..."
+                      rows="5" required></textarea>
+
+            <label>Location</label>
+            <input type="text" name="location"
+                   placeholder="Enter your area or street"
+                   required>
+
+            <button type="submit">Submit Complaint</button>
+
+        </form>
+
+        <p><a href="{{ url_for('dashboard') }}">Back to Dashboard</a></p>
+    </div>
+
+</body>
+</html>

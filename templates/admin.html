@@ -1,0 +1,79 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard | CivicSignal</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="auth-container">
+        <h1>CivicSignal Admin Dashboard</h1>
+        <p>Manage and monitor all citizen complaints.</p>
+
+        {% with messages = get_flashed_messages() %}
+            {% for message in messages %}
+                <p class="message">{{ message }}</p>
+            {% endfor %}
+        {% endwith %}
+
+        <h2>All Complaints</h2>
+
+        {% if complaints %}
+            {% for complaint in complaints %}
+                <div class="complaint-card">
+                    <h3>{{ complaint.title }}</h3>
+
+                    <p><strong>Complaint ID:</strong> {{ complaint.id }}</p>
+                    <p><strong>Reported by:</strong> {{ complaint.user.username }}</p>
+                    <p><strong>Category:</strong> {{ complaint.category }}</p>
+                    <p><strong>Location:</strong> {{ complaint.location }}</p>
+                    <p><strong>Description:</strong> {{ complaint.description }}</p>
+                    <p><strong>Priority Score:</strong> {{ complaint.priority_score }}</p>
+                    <p><strong>Status:</strong> {{ complaint.status }}</p>
+                    <form action="{{ url_for('update_status', complaint_id=complaint.id) }}" method="POST">
+                    <label for="status-{{ complaint.id }}">Update Status:</label>
+
+                    <select name="status" id="status-{{ complaint.id }}">
+                      <option value="Submitted" {% if complaint.status == "Submitted" %}selected{% endif %}>Submitted</option>
+                      <option value="Under Review" {% if complaint.status == "Under Review" %}selected{% endif %}>Under Review</option>
+                      <option value="In Progress" {% if complaint.status == "In Progress" %}selected{% endif %}>In Progress</option>
+                      <option value="Resolved" {% if complaint.status == "Resolved" %}selected{% endif %}>Resolved</option>
+                    </select>
+
+                     <button type="submit">Update Status</button>
+                </form>
+                    <p><strong>Department:</strong> {{ complaint.assigned_department or "Not assigned" }}</p>
+                    <form action="{{ url_for('assign_department', complaint_id=complaint.id) }}" method="POST">
+                        <label for="department-{{ complaint.id }}">Assign Department:</label>
+
+                         <select name="department" id="department-{{ complaint.id }}">
+                            <option value="">Select Department</option>
+
+                            <option value="Drainage Department" {% if complaint.assigned_department == "Drainage Department" %}selected{% endif %}>Drainage Department</option>
+
+                            <option value="Water Supply Department" {% if complaint.assigned_department == "Water Supply Department" %}selected{% endif %}>Water Supply Department</option>
+
+                            <option value="Road Maintenance Department" {% if complaint.assigned_department == "Road Maintenance Department" %}selected{% endif %}>Road Maintenance Department</option>
+
+                            <option value="Streetlight Department" {% if complaint.assigned_department == "Streetlight Department" %}selected{% endif %}>Streetlight Department</option>
+
+                            <option value="Waste Management Department" {% if complaint.assigned_department == "Waste Management Department" %}selected{% endif %}>Waste Management Department</option>
+
+                            <option value="Other" {% if complaint.assigned_department == "Other" %}selected{% endif %}>Other</option>
+                        </select>
+
+                        <button type="submit">Assign Department</button>
+                    </form>
+                    <p><strong>Submitted:</strong> {{ complaint.created_at.strftime('%d-%m-%Y') }}</p>
+                </div>
+            {% endfor %}
+        {% else %}
+            <p>No complaints have been submitted yet.</p>
+        {% endif %}
+
+        <p><a href="{{ url_for('logout') }}">Logout</a></p>
+    </div>
+</body>
+</html>
