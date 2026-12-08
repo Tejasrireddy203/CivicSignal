@@ -3,7 +3,7 @@ from flask import Flask, render_template, request, redirect, url_for, flash
 from flask_sqlalchemy import SQLAlchemy
 from flask_login import LoginManager, UserMixin, login_user, login_required, logout_user, current_user
 from werkzeug.security import generate_password_hash, check_password_hash
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
@@ -52,6 +52,60 @@ class Complaint(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False)
 
+# Track when an admin last viewed each department
+class DepartmentView(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    admin_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False)
+    department = db.Column(db.String(100), nullable=False)
+    last_viewed_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    __table_args__ = (
+        db.UniqueConstraint(
+            "admin_id",
+            "department",
+            name="unique_admin_department_view"
+        ),
+    )
+
+# Track the actual resolution status of civic hotspots
+class HotspotReview(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    location_key = db.Column(db.String(250), unique=True, nullable=False)
+    location_name = db.Column(db.String(250), nullable=False)
+    status = db.Column(
+        db.String(50),
+        default="Needs Investigation"
+    )
+    action_notes = db.Column(db.Text, nullable=True)
+    updated_at = db.Column(
+        db.DateTime,
+        default=datetime.utcnow,
+        onupdate=datetime.utcnow
+    )
+    updated_by = db.Column(
+        db.Integer,
+        db.ForeignKey("user.id"),
+        nullable=True
+    )
+    # CivicSignal departments
+DEPARTMENTS = [
+    "Drainage Department",
+    "Water Supply Department",
+    "Road Maintenance Department",
+    "Streetlight Department",
+    "Waste Management Department",
+    "Other"
+]
+
+# Automatically map complaint categories to departments
+CATEGORY_DEPARTMENT_MAP = {
+    "Drainage": "Drainage Department",
+    "Water Supply": "Water Supply Department",
+    "Road Damage": "Road Maintenance Department",
+    "Streetlight": "Streetlight Department",
+    "Garbage": "Waste Management Department",
+    "Other": "Other"
+}
 
 # Load logged-in user
 @login_manager.user_loader
@@ -139,7 +193,7 @@ def dashboard():
         complaints=complaints
     )
 
-# Admin dashboard
+# Admin dashboard - department overview
 @app.route("/admin")
 @login_required
 def admin_dashboard():
@@ -148,12 +202,204 @@ def admin_dashboard():
         flash("You do not have permission to access the admin dashboard.")
         return redirect(url_for("dashboard"))
 
-    complaints = Complaint.query.order_by(
+    # Automatically assign existing unassigned complaints
+    unassigned_complaints = Complaint.query.filter(
+        Complaint.assigned_department.is_(None)
+    ).all()
+
+    for complaint in unassigned_complaints:
+        complaint.assigned_department = CATEGORY_DEPARTMENT_MAP.get(
+            complaint.category, "Other"
+        )
+
+    now = datetime.utcnow()
+
+    # Create department-view records for this admin if they don't exist
+    for department in DEPARTMENTS:
+        view = DepartmentView.query.filter_by(
+            admin_id=current_user.id,
+            department=department
+        ).first()
+
+        if view is None:
+            view = DepartmentView(
+                admin_id=current_user.id,
+                department=department,
+                last_viewed_at=now
+            )
+            db.session.add(view)
+
+    db.session.commit()
+
+    # Calculate total and new complaints for each department
+    department_cards = []
+
+    for department in DEPARTMENTS:
+        view = DepartmentView.query.filter_by(
+            admin_id=current_user.id,
+            department=department
+        ).first()
+
+        total_count = Complaint.query.filter_by(
+            assigned_department=department
+        ).count()
+
+        new_count = Complaint.query.filter(
+            Complaint.assigned_department == department,
+            Complaint.created_at > view.last_viewed_at
+        ).count()
+
+        department_cards.append({
+            "name": department,
+            "total": total_count,
+            "new_count": new_count
+        })
+
+    return render_template(
+        "admin.html",
+        departments=department_cards,
+        department_selected=None,
+        complaints=[]
+    )
+
+
+# Open complaints belonging to a selected department
+@app.route("/admin/department/<path:department>")
+@login_required
+def department_complaints(department):
+
+    if not current_user.is_admin:
+        flash("You do not have permission to access this page.")
+        return redirect(url_for("dashboard"))
+
+    if department not in DEPARTMENTS:
+        flash("Invalid department.")
+        return redirect(url_for("admin_dashboard"))
+
+    now = datetime.utcnow()
+
+    view = DepartmentView.query.filter_by(
+        admin_id=current_user.id,
+        department=department
+    ).first()
+
+    if view is None:
+        view = DepartmentView(
+            admin_id=current_user.id,
+            department=department,
+            last_viewed_at=now
+        )
+        db.session.add(view)
+    else:
+        view.last_viewed_at = now
+
+    db.session.commit()
+
+    # Display department complaints by highest priority first
+    complaints = Complaint.query.filter_by(
+        assigned_department=department
+    ).order_by(
         Complaint.priority_score.desc(),
         Complaint.created_at.asc()
     ).all()
 
-    return render_template("admin.html", complaints=complaints)
+    return render_template(
+        "admin.html",
+        departments=None,
+        department_selected=department,
+        complaints=complaints
+    )
+
+
+# Civic Hotspot Intelligence Dashboard
+@app.route("/admin/hotspots")
+@login_required
+def admin_hotspots():
+
+    if not current_user.is_admin:
+        flash("You do not have permission to access this page.")
+        return redirect(url_for("dashboard"))
+
+    hotspots = detect_civic_hotspots()
+    # Retrieve saved review information for each hotspot
+    for hotspot in hotspots:
+
+        location_key = hotspot["location"].strip().lower()
+
+        review = HotspotReview.query.filter_by(
+            location_key=location_key
+        ).first()
+
+        if review:
+            hotspot["review_status"] = review.status
+            hotspot["action_notes"] = review.action_notes
+        else:
+            hotspot["review_status"] = "Needs Investigation"
+            hotspot["action_notes"] = ""
+    return render_template(
+        "hotspots.html",
+        hotspots=hotspots
+    )
+
+
+# Update hotspot investigation status
+@app.route("/admin/hotspots/review", methods=["POST"])
+@login_required
+def update_hotspot_review():
+
+    if not current_user.is_admin:
+        flash("You do not have permission to update hotspots.")
+        return redirect(url_for("dashboard"))
+
+    location_name = request.form.get(
+        "location_name", ""
+    ).strip()
+
+    status = request.form.get("status", "").strip()
+
+    action_notes = request.form.get(
+        "action_notes", ""
+    ).strip()
+
+    allowed_statuses = [
+        "Needs Investigation",
+        "Investigation Ongoing",
+        "Maintenance Planned",
+        "Verified Fixed"
+    ]
+
+    if not location_name:
+        flash("Invalid hotspot location.")
+        return redirect(url_for("admin_hotspots"))
+
+    if status not in allowed_statuses:
+        flash("Invalid hotspot status.")
+        return redirect(url_for("admin_hotspots"))
+
+    location_key = location_name.lower()
+
+    review = HotspotReview.query.filter_by(
+        location_key=location_key
+    ).first()
+
+    if review is None:
+        review = HotspotReview(
+            location_key=location_key,
+            location_name=location_name
+        )
+        db.session.add(review)
+
+    review.status = status
+    review.action_notes = action_notes
+    review.updated_by = current_user.id
+    review.updated_at = datetime.utcnow()
+
+    db.session.commit()
+
+    flash(f"Hotspot review updated for {location_name}.")
+
+    return redirect(url_for("admin_hotspots"))
+
 
 # Update complaint status
 @app.route("/update_status/<int:complaint_id>", methods=["POST"])
@@ -343,6 +589,106 @@ def calculate_priority_score(complaint):
 
 
 
+# Civic Hotspot Intelligence
+def detect_civic_hotspots():
+
+    # Consider unresolved complaints from the last 90 days
+    cutoff_date = datetime.utcnow() - timedelta(days=90)
+
+    complaints = Complaint.query.filter(
+        Complaint.status != "Resolved",
+        Complaint.created_at >= cutoff_date
+    ).all()
+
+    # Group complaints by location
+    location_groups = {}
+
+    for complaint in complaints:
+        location_key = complaint.location.strip().lower()
+
+        if location_key not in location_groups:
+            location_groups[location_key] = []
+
+        location_groups[location_key].append(complaint)
+
+    hotspots = []
+
+    for location, reports in location_groups.items():
+
+        # Count different complaint categories
+        categories = set(
+            report.category for report in reports
+        )
+
+        # Count unique citizens reporting problems
+        unique_citizens = set(
+            report.user_id for report in reports
+        )
+
+        # Identify locations with recurring or varied problems
+        if len(reports) < 3 and len(categories) < 2:
+            continue
+
+        # Count recent complaints (last 30 days)
+        recent_cutoff = datetime.utcnow() - timedelta(days=30)
+
+        recent_reports = [
+            report for report in reports
+            if report.created_at >= recent_cutoff
+        ]
+
+        # Calculate risk score using four factors
+        frequency_score = min(len(reports) * 5, 30)
+        diversity_score = min(len(categories) * 5, 20)
+        citizen_score = min(len(unique_citizens) * 5, 30)
+        recent_score = min(len(recent_reports) * 2, 20)
+
+        risk_score = (
+            frequency_score
+            + diversity_score
+            + citizen_score
+            + recent_score
+        )
+
+        if risk_score >= 70:
+            risk_level = "High"
+        elif risk_score >= 40:
+            risk_level = "Medium"
+        else:
+            risk_level = "Low"
+
+        # Recommend departments based on detected categories
+        departments = sorted(set(
+            CATEGORY_DEPARTMENT_MAP.get(category, "Other")
+            for category in categories
+        ))
+
+        hotspots.append({
+            "location": reports[0].location,
+            "total_reports": len(reports),
+            "unique_citizens": len(unique_citizens),
+            "categories": sorted(categories),
+            "recent_reports": len(recent_reports),
+            "risk_score": risk_score,
+            "risk_level": risk_level,
+
+            # Individual risk factor scores
+            "frequency_score": frequency_score,
+            "diversity_score": diversity_score,
+            "citizen_score": citizen_score,
+            "recent_score": recent_score,
+            "departments": departments
+        })
+
+    # Show highest-risk locations first
+    hotspots.sort(
+        key=lambda item: item["risk_score"],
+        reverse=True
+    )
+
+    return hotspots
+
+
 # Submit a civic complaint
 @app.route("/report", methods=["GET", "POST"])
 @login_required
@@ -368,12 +714,13 @@ def report():
             )
 
         new_complaint = Complaint(
-            title=title,
-            description=description,
-            category=category,
-            location=location,
-            user_id=current_user.id
-        )
+    title=title,
+    description=description,
+    category=category,
+    location=location,
+    assigned_department=CATEGORY_DEPARTMENT_MAP.get(category, "Other"),
+    user_id=current_user.id
+)
 
         db.session.add(new_complaint)
         db.session.commit()

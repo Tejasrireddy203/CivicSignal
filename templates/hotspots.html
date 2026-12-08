@@ -1,0 +1,236 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Civic Hotspot Intelligence | CivicSignal</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='style.css') }}">
+
+    <style>
+        .hotspot-container {
+            width: 90%;
+            max-width: 1100px;
+            margin: 40px auto;
+        }
+
+        .hotspot-card {
+            background: white;
+            padding: 22px;
+            margin: 20px 0;
+            border: 1px solid #ddd;
+            border-radius: 12px;
+        }
+
+        .risk {
+            display: inline-block;
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-weight: bold;
+        }
+
+        .high {
+            background: #ffdddd;
+            color: #b00020;
+        }
+
+        .medium {
+            background: #fff0cc;
+            color: #946200;
+        }
+
+        .low {
+            background: #ddf5e3;
+            color: #176b32;
+        }
+
+        .risk-score {
+            font-size: 28px;
+            font-weight: bold;
+        }
+
+        .back-link {
+            display: inline-block;
+            margin: 15px 0;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="hotspot-container">
+
+    <h1>Civic Hotspot Intelligence</h1>
+
+    <p>
+        Identify recurring civic problems and locations
+        that may require preventive maintenance.
+    </p>
+
+    <a class="back-link" href="{{ url_for('admin_dashboard') }}">
+        ← Back to Admin Dashboard
+    </a>
+
+    <hr>
+
+    {% if hotspots %}
+
+        <h2>Detected Civic Hotspots</h2>
+
+        <p>
+            {{ hotspots|length }} potential hotspot(s) detected.
+        </p>
+
+        {% for hotspot in hotspots %}
+
+            <div class="hotspot-card">
+
+                <h2>{{ hotspot.location }}</h2>
+
+                <span class="risk {{ hotspot.risk_level|lower }}">
+                    {{ hotspot.risk_level }} Risk
+                </span>
+
+                <p class="risk-score">
+                    {{ hotspot.risk_score }}/100
+                </p>
+<details style="margin-top:15px; padding:15px; background:#f4f6fa; border-radius:8px;">
+
+    <summary style="cursor:pointer; font-weight:bold;">
+        View Risk Score Breakdown
+    </summary>
+
+    <div style="margin-top:15px;">
+
+        <p>Complaint Frequency: {{ hotspot.frequency_score }}/30</p>
+
+        <p>Problem Diversity: {{ hotspot.diversity_score }}/20</p>
+
+        <p>Unique Citizens: {{ hotspot.citizen_score }}/30</p>
+
+        <p>Recent Complaints: {{ hotspot.recent_score }}/20</p>
+
+    </div>
+
+</details>
+                <p>
+                    <strong>Total Unresolved Complaints:</strong>
+                    {{ hotspot.total_reports }}
+                </p>
+                <p>
+                    <strong>Unique Citizens Reporting:</strong>
+                    {{ hotspot.unique_citizens }}
+                </p>
+                <p>
+                    <strong>Complaints in Last 30 Days:</strong>
+                    {{ hotspot.recent_reports }}
+                </p>
+
+                <p>
+                    <strong>Problem Categories:</strong>
+                    {{ hotspot.categories|join(', ') }}
+                </p>
+
+                <p><strong>Departments Recommended for Investigation:</strong></p>
+
+                <ul>
+                    {% for department in hotspot.departments %}
+                        <li>{{ department }}</li>
+                    {% endfor %}
+                </ul>
+
+                <p>
+                    <strong>Suggested Action:</strong>
+                    Investigate recurring civic problems in this
+                    location and consider coordinated preventive
+                    maintenance.
+                </p>
+
+<hr>
+
+<h3>Hotspot Investigation & Review</h3>
+
+<p>
+    <strong>Current Hotspot Status:</strong>
+    {{ hotspot.review_status }}
+</p>
+
+<form action="{{ url_for('update_hotspot_review') }}"
+      method="POST">
+
+    <input type="hidden"
+           name="location_name"
+           value="{{ hotspot.location }}">
+
+    <label for="status-{{ loop.index }}">
+        Update Hotspot Status:
+    </label>
+
+    <select name="status"
+            id="status-{{ loop.index }}"
+            required>
+
+        <option value="Needs Investigation"
+            {% if hotspot.review_status == "Needs Investigation" %}selected{% endif %}>
+            Needs Investigation
+        </option>
+
+        <option value="Investigation Ongoing"
+            {% if hotspot.review_status == "Investigation Ongoing" %}selected{% endif %}>
+            Investigation Ongoing
+        </option>
+
+        <option value="Maintenance Planned"
+            {% if hotspot.review_status == "Maintenance Planned" %}selected{% endif %}>
+            Maintenance Planned
+        </option>
+
+        <option value="Verified Fixed"
+            {% if hotspot.review_status == "Verified Fixed" %}selected{% endif %}>
+            Verified Fixed
+        </option>
+
+    </select>
+
+    <br><br>
+
+    <label for="notes-{{ loop.index }}">
+        Action Taken / Admin Notes:
+    </label>
+
+    <textarea name="action_notes"
+              id="notes-{{ loop.index }}"
+              rows="3"
+              style="width:100%; box-sizing:border-box;"
+              placeholder="Describe the investigation or maintenance action...">{{ hotspot.action_notes }}</textarea>
+
+    <br><br>
+
+    <button type="submit">
+        Save Hotspot Review
+    </button>
+
+</form>
+
+            </div>
+
+        {% endfor %}
+
+    {% else %}
+
+        <h2>No Hotspots Detected</h2>
+
+        <p>
+            There are currently no locations meeting the
+            hotspot detection criteria.
+        </p>
+
+    {% endif %}
+
+</div>
+
+</body>
+</html>

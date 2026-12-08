@@ -6,23 +6,167 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Admin Dashboard | CivicSignal</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+
+    <style>
+        .auth-container {
+    width: 90%;
+    max-width: 1100px;
+    box-sizing: border-box;
+    margin: 40px auto;
+}
+
+.department-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 20px;
+    margin-top: 25px;
+}
+
+.department-card {
+    min-width: 0;
+    box-sizing: border-box;
+    padding: 25px;
+    overflow-wrap: break-word;
+}
+
+@media (max-width: 700px) {
+    .department-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 450px) {
+    .department-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+        .department-card {
+            min-width: 0;
+        }
+
+        .department-card {
+            display: block;
+            padding: 25px;
+            border: 1px solid #ddd;
+            border-radius: 12px;
+            background: white;
+            color: #222;
+            text-decoration: none;
+            transition: 0.2s;
+        }
+
+        .department-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.12);
+        }
+
+        .department-card h3 {
+            margin-top: 0;
+        }
+
+        .complaint-count {
+            font-size: 30px;
+            font-weight: bold;
+            margin: 12px 0;
+        }
+
+        .new-count {
+            display: inline-block;
+            background: #e53935;
+            color: white;
+            padding: 5px 10px;
+            border-radius: 20px;
+            font-size: 12px;
+        }
+
+        .complaint-card {
+            background: white;
+            padding: 20px;
+            margin: 20px 0;
+            border-radius: 10px;
+            border: 1px solid #ddd;
+        }
+
+        .back-link {
+            display: inline-block;
+            margin: 15px 0;
+        }
+    </style>
 </head>
+
 <body>
-    <div class="auth-container">
-        <h1>CivicSignal Admin Dashboard</h1>
-        <p>Manage and monitor all citizen complaints.</p>
+<div class="auth-container">
 
-        {% with messages = get_flashed_messages() %}
-            {% for message in messages %}
-                <p class="message">{{ message }}</p>
+    <h1>CivicSignal Admin Dashboard</h1>
+    <p>Manage and monitor citizen complaints by department.</p>
+    <a href="{{ url_for('admin_hotspots') }}"
+   style="display:inline-block;
+          padding:12px 20px;
+          background:#263b63;
+          color:white;
+          text-decoration:none;
+          border-radius:8px;
+          margin-top:15px;">
+    View Civic Hotspot Intelligence
+</a>
+
+    {% with messages = get_flashed_messages() %}
+        {% for message in messages %}
+            <p class="message">{{ message }}</p>
+        {% endfor %}
+    {% endwith %}
+
+    {% if departments is not none %}
+
+        <h2>Departments</h2>
+        <p>Select a department to view and manage its complaints.</p>
+
+        <div class="department-grid">
+
+            {% for department in departments %}
+                <a class="department-card"
+                   href="{{ url_for('department_complaints', department=department.name) }}">
+
+                    <h3>{{ department.name }}</h3>
+
+                    <div class="complaint-count">
+                        {{ department.total }}
+                    </div>
+
+                    <p>Total Complaints</p>
+
+                    {% if department.new_count > 0 %}
+                        <span class="new-count">
+                            {{ department.new_count }} New
+                        </span>
+                    {% else %}
+                        <span>No new complaints</span>
+                    {% endif %}
+
+                    <p>Click to view complaints →</p>
+
+                </a>
             {% endfor %}
-        {% endwith %}
 
-        <h2>All Complaints</h2>
+        </div>
+
+    {% else %}
+
+        <a class="back-link" href="{{ url_for('admin_dashboard') }}">
+            ← Back to Departments
+        </a>
+
+        <h2>{{ department_selected }}</h2>
+
+        <h3>Department Complaints</h3>
 
         {% if complaints %}
+
             {% for complaint in complaints %}
+
                 <div class="complaint-card">
+
                     <h3>{{ complaint.title }}</h3>
 
                     <p><strong>Complaint ID:</strong> {{ complaint.id }}</p>
@@ -32,48 +176,56 @@
                     <p><strong>Description:</strong> {{ complaint.description }}</p>
                     <p><strong>Priority Score:</strong> {{ complaint.priority_score }}</p>
                     <p><strong>Status:</strong> {{ complaint.status }}</p>
+
                     <form action="{{ url_for('update_status', complaint_id=complaint.id) }}" method="POST">
-                    <label for="status-{{ complaint.id }}">Update Status:</label>
 
-                    <select name="status" id="status-{{ complaint.id }}">
-                      <option value="Submitted" {% if complaint.status == "Submitted" %}selected{% endif %}>Submitted</option>
-                      <option value="Under Review" {% if complaint.status == "Under Review" %}selected{% endif %}>Under Review</option>
-                      <option value="In Progress" {% if complaint.status == "In Progress" %}selected{% endif %}>In Progress</option>
-                      <option value="Resolved" {% if complaint.status == "Resolved" %}selected{% endif %}>Resolved</option>
-                    </select>
+                        <label for="status-{{ complaint.id }}">Update Status:</label>
 
-                     <button type="submit">Update Status</button>
-                </form>
+                        <select name="status" id="status-{{ complaint.id }}">
+                            <option value="Submitted" {% if complaint.status == "Submitted" %}selected{% endif %}>Submitted</option>
+                            <option value="Under Review" {% if complaint.status == "Under Review" %}selected{% endif %}>Under Review</option>
+                            <option value="In Progress" {% if complaint.status == "In Progress" %}selected{% endif %}>In Progress</option>
+                            <option value="Resolved" {% if complaint.status == "Resolved" %}selected{% endif %}>Resolved</option>
+                        </select>
+
+                        <button type="submit">Update Status</button>
+                    </form>
+
                     <p><strong>Department:</strong> {{ complaint.assigned_department or "Not assigned" }}</p>
+
                     <form action="{{ url_for('assign_department', complaint_id=complaint.id) }}" method="POST">
+
                         <label for="department-{{ complaint.id }}">Assign Department:</label>
 
-                         <select name="department" id="department-{{ complaint.id }}">
+                        <select name="department" id="department-{{ complaint.id }}">
                             <option value="">Select Department</option>
-
                             <option value="Drainage Department" {% if complaint.assigned_department == "Drainage Department" %}selected{% endif %}>Drainage Department</option>
-
                             <option value="Water Supply Department" {% if complaint.assigned_department == "Water Supply Department" %}selected{% endif %}>Water Supply Department</option>
-
                             <option value="Road Maintenance Department" {% if complaint.assigned_department == "Road Maintenance Department" %}selected{% endif %}>Road Maintenance Department</option>
-
                             <option value="Streetlight Department" {% if complaint.assigned_department == "Streetlight Department" %}selected{% endif %}>Streetlight Department</option>
-
                             <option value="Waste Management Department" {% if complaint.assigned_department == "Waste Management Department" %}selected{% endif %}>Waste Management Department</option>
-
                             <option value="Other" {% if complaint.assigned_department == "Other" %}selected{% endif %}>Other</option>
                         </select>
 
                         <button type="submit">Assign Department</button>
                     </form>
+
                     <p><strong>Submitted:</strong> {{ complaint.created_at.strftime('%d-%m-%Y') }}</p>
+
                 </div>
+
             {% endfor %}
+
         {% else %}
-            <p>No complaints have been submitted yet.</p>
+
+            <p>No complaints have been registered in this department yet.</p>
+
         {% endif %}
 
-        <p><a href="{{ url_for('logout') }}">Logout</a></p>
-    </div>
+    {% endif %}
+
+    <p><a href="{{ url_for('logout') }}">Logout</a></p>
+
+</div>
 </body>
 </html>
